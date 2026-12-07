@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Little Steps">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffd75e" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d2340" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Little Steps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, playful, calm enough for a tired parent at 7am
+   IDEA: a giant picture-book flash card you flip past one at a time
+   PICTURE: the current activity card itself, huge picture, one word
+   COLOUR and TYPE: sunny yellow ground, deep navy ink, tomato + leaf accents; Fredoka
+   LAYOUT: routine tabs, big card, two big buttons, progress strip, grown-ups corner */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffd75e,#1d2340);--card:light-dark(#fffaf0,#2b3358);--ink:light-dark(#1f2a52,#fff6dc);
+--soft:light-dark(#5b6386,#b9bfdc);--go:light-dark(#2f9e5b,#47c47a);--skip:light-dark(#e8553e,#ff7a62);
+--line:light-dark(#f0c43c,#3a4370);--shade:light-dark(rgba(31,42,82,.18),rgba(0,0,0,.45))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 Fredoka,ui-rounded,system-ui,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{min-height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));gap:14px}
+.top{display:flex;gap:8px;align-items:center}
+.tabs{display:flex;gap:6px;overflow-x:auto;flex:1;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;min-height:44px;padding:0 16px;border-radius:22px;background:transparent;font-weight:600;font-size:16px;color:var(--ink);border:2px solid var(--ink);opacity:.55}
+.tab[aria-pressed=true]{background:var(--ink);color:var(--bg);opacity:1}
+.grown{flex:none;position:relative;overflow:hidden;min-height:44px;padding:0 14px;border-radius:22px;background:var(--card);font-size:14px;font-weight:500;color:var(--soft)}
+.grown i{position:absolute;inset:0;background:var(--line);transform:scaleX(0);transform-origin:left;transition:transform .1s}
+.grown.hold i{transform:scaleX(1);transition:transform 1.2s linear}
+.grown span{position:relative}
+</style>
+<div class="app">
+  <div class="top">
+    <div class="tabs" id="tabs"></div>
+    <button class="grown" id="grown" aria-label="Grown-ups settings, press and hold"><i></i><span>Hold for grown-ups</span></button>
+  </div>
+
+<style>
+.stage{flex:1;display:grid;place-items:center;position:relative;min-height:360px}
+.card{width:100%;aspect-ratio:4/5;max-height:62dvh;background:var(--card);border-radius:36px;box-shadow:0 14px 0 var(--shade);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;touch-action:pan-y;position:relative;will-change:transform}
+.card.anim{transition:transform .28s ease,opacity .28s ease}
+.pic{font-size:clamp(120px,40vw,200px);line-height:1;filter:drop-shadow(0 8px 0 var(--shade))}
+.word{font-size:clamp(34px,10vw,52px);font-weight:700;line-height:1.05;text-align:center;text-wrap:balance}
+.count{position:absolute;top:18px;left:0;right:0;text-align:center;color:var(--soft);font-size:15px}
+.stamp{position:absolute;top:28px;padding:6px 16px;border-radius:12px;border:4px solid;font-weight:700;font-size:26px;opacity:0;transform:rotate(-12deg)}
+.stamp.yes{left:24px;color:var(--go)}.stamp.no{right:24px;color:var(--skip);transform:rotate(12deg)}
+.hint{color:var(--soft);font-size:14px;text-align:center;min-height:20px}
+.party{display:none;text-align:center;gap:14px;flex-direction:column;align-items:center}
+.party .pic{animation:bounce 1s ease-in-out infinite alternate}
+@keyframes bounce{to{transform:translateY(-18px) rotate(6deg)}}
+.conf{position:fixed;top:-20px;width:12px;height:18px;border-radius:3px;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110dvh) rotate(720deg)}}
+</style>
+  <div class="stage" id="stage">
+    <div class="card" id="card">
+      <div class="count" id="count"></div>
+      <div class="stamp yes" id="sYes">Done!</div>
+      <div class="stamp no" id="sNo">Later</div>
+      <div class="pic" id="pic"></div>
+      <div class="word" id="word"></div>
+    </div>
+    <div class="card party" id="party">
+      <div class="pic">🎉</div>
+      <div class="word">All done!</div>
+      <div class="hint" id="partyNote"></div>
+    </div>
+  </div>
+  <div class="hint" id="hint">Tap the picture to hear it · swipe right for done, left for later</div>
+
+<style>
+.acts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px}
+.big{min-height:84px;border-radius:28px;font-size:26px;font-weight:700;color:#fff;box-shadow:0 7px 0 var(--shade);transition:transform .1s}
+.big:active{transform:translateY(5px);box-shadow:0 2px 0 var(--shade)}
+.b-skip{background:var(--skip)}.b-done{background:var(--go)}
+.b-again{grid-column:1/-1;background:var(--ink);color:var(--bg)}
+.strip{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.dot{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:21px;background:var(--card);opacity:.5;position:relative}
+.dot.cur{opacity:1;outline:3px solid var(--ink)}
+.dot.d{opacity:1}.dot.d::after,.dot.s::after{position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:50%;font-size:12px;display:grid;place-items:center;color:#fff;font-weight:700}
+.dot.d::after{content:"✓";background:var(--go)}.dot.s{opacity:.8}.dot.s::after{content:"–";background:var(--skip)}
+.undo{align-self:center;min-height:44px;padding:0 18px;border-radius:22px;background:transparent;color:var(--soft);font-size:15px;font-weight:500}
+.undo:disabled{visibility:hidden}
+</style>
+  <div class="acts" id="acts">
+    <button class="big b-skip" id="bSkip">Later</button>
+    <button class="big b-done" id="bDone">Done ✓</button>
+  </div>
+  <div class="strip" id="strip"></div>
+  <button class="undo" id="undo">↶ Undo last</button>
+</div>
+
+<style>
+.sheet{position:fixed;inset:0;background:rgba(10,14,30,.55);display:none;align-items:flex-end;justify-content:center;z-index:5;-webkit-user-select:text;user-select:text}
+.sheet.on{display:flex}
+.panel{background:var(--card);width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;border-radius:26px 26px 0 0;padding:calc(20px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+.panel h2{margin:0;font-size:26px;line-height:1.1}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.panel textarea{font:13px/1.3 ui-monospace,monospace;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px;width:100%}
+.panel input,.panel select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+.panel select,.rname{flex:1}
+.item{display:grid;grid-template-columns:64px minmax(0,1fr) 44px 44px 44px;gap:6px;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.picbox{grid-row:span 2;width:64px;height:64px;border-radius:14px;border:2px solid var(--line);background:var(--bg);display:grid;place-items:center;font-size:34px;line-height:1;overflow:hidden;-webkit-user-select:text;user-select:text;caret-color:transparent;white-space:nowrap}
+.picbox img,.picbox picture{width:52px;height:52px;object-fit:contain;display:block}
+.useimg{grid-column:2/-1;justify-self:start;min-height:36px;padding:0 10px;border-radius:10px;background:transparent;color:var(--soft);font-size:14px;text-decoration:underline}
+.pic img{width:clamp(120px,40vw,200px);height:clamp(120px,40vw,200px);object-fit:contain;display:block}
+.dot img{width:28px;height:28px;object-fit:contain;display:block}
+.sm{min-height:44px;min-width:44px;border-radius:12px;background:var(--bg);font-weight:600;font-size:16px;padding:0 12px}
+.sm.red{color:var(--skip)}
+.pri{background:var(--ink);color:var(--card)}
+label.tog{display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px}
+label.tog input{width:24px;height:24px;min-height:0}
+.note{color:var(--soft);font-size:14px;margin:0}
+.confirm{display:none;background:var(--bg);border-radius:14px;padding:12px;gap:8px;flex-direction:column}
+.confirm.on{display:flex}
+</style>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="eh">
+  <div class="panel">
+    <div class="row"><h2 id="eh" style="flex:1">Grown-ups</h2><button class="sm pri" id="close">Done</button></div>
+    <div class="row">
+      <select id="rsel" aria-label="Routine to edit"></select>
+      <button class="sm" id="radd">+ Routine</button>
+    </div>
+    <div class="row"><input class="rname" id="rname" aria-label="Routine name"><button class="sm red" id="rdel">Delete routine</button></div>
+    <div class="confirm" id="conf"><span id="confTxt"></span><div class="row"><button class="sm red" id="confYes">Yes, delete</button><button class="sm" id="confNo">Cancel</button></div></div>
+    <div id="items" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="row"><button class="sm" id="iadd">+ Add activity</button><button class="sm" id="reset">Restart this routine</button></div>
+    <p class="note">Bring back a starter routine (replaces one with the same name, or adds it):</p>
+    <div class="row" id="presets"></div>
+    <label class="tog"><input type="checkbox" id="requeue"> “Later” activities come back at the end (once)</label>
+    <label class="tog"><input type="checkbox" id="speak"> Say each activity out loud</label>
+    <p class="note">Tap a picture box and pick an emoji or one of your Genmoji from the keyboard, or paste one in. “Use an image” picks from Photos or Files. Editing a routine restarts it. Your routines are saved on this device only.</p>
+    <p class="note">Backup: copy all routines (with pictures) to move them to another copy of the app.</p>
+    <div class="row"><button class="sm" id="bkCopy">Copy backup</button><button class="sm" id="bkShow">Restore from backup</button></div>
+    <div id="bkBox" style="display:none;flex-direction:column;gap:8px">
+      <textarea id="bkTxt" rows="4" aria-label="Backup text" placeholder="Paste a backup here"></textarea>
+      <div class="row"><button class="sm pri" id="bkGo">Restore</button><span class="note" id="bkMsg"></span></div>
+    </div>
+    <p class="note" id="full" style="display:none;color:var(--skip)">Storage is full, so that picture wasn't saved. Try a smaller image or remove some pictures.</p>
+    <input type="file" accept="image/*" id="file" hidden>
+  </div>
+</div>
+
+<script>
+{
+const KEY='littleSteps.v1';
+const DEF={cur:0,requeue:true,speak:true,routines:[
+ {name:'Morning',items:[['🚽','Potty'],['👕','Get dressed'],['🥣','Breakfast'],['🪥','Brush teeth'],['💇','Brush hair'],['👟','Shoes on'],['🎒','Grab bag']]},
+ {name:'Bedtime',items:[['🧸','Pack away toys'],['🛁','Bath time'],['🩲','Pyjamas on'],['🥛','Milk'],['🪥','Brush teeth'],['📚','Story'],['😴','Into bed']]},
+ {name:'Out the door',items:[['🚽','Potty'],['🧥','Jacket on'],['👟','Shoes on'],['🧢','Hat on'],['🚗','Into car seat']]}
+]};
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S.routines)||!S.routines.length)S=JSON.parse(JSON.stringify(DEF));
+S.routines.forEach(r=>{if(!r.prog)fresh(r)});
+if(S.cur>=S.routines.length)S.cur=0;
+function fresh(r){r.prog={queue:r.items.map((_,i)=>i),log:[]}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){return false}}
+const isImg=s=>typeof s==='string'&&s.startsWith('data:image/');
+function picHTML(it){return isImg(it[2])?`<img src="${esc(it[2])}" alt="">`:esc(it[0])}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R=()=>S.routines[S.cur];
+
+function status(r,i){let st='';for(const l of r.prog.log)if(l.i===i)st=l.r;return st}
+
+function render(){
+  const r=R(),q=r.prog.queue,cur=q[0];
+  $('tabs').innerHTML=S.routines.map((x,i)=>`<button class="tab" data-i="${i}" aria-pressed="${i===S.cur}">${esc(x.name)}</button>`).join('');
+  const done=cur===undefined;
+  $('card').style.display=done?'none':'flex';
+  $('party').style.display=done?'flex':'none';
+  $('hint').style.visibility=done?'hidden':'visible';
+  if(!done){
+    $('pic').innerHTML=picHTML(r.items[cur]);$('word').textContent=r.items[cur][1];
+    const n=r.prog.log.filter(l=>l.r==='d').length;
+    $('count').textContent=`${n} of ${r.items.length} done`;
+    $('acts').innerHTML=`<button class="big b-skip" id="bSkip">Later</button><button class="big b-done" id="bDone">Done ✓</button>`;
+  }else{
+    const sk=r.items.filter((_,i)=>status(r,i)==='s').length;
+    $('partyNote').textContent=sk?`${sk} left for later`:'Every one done!';
+    $('acts').innerHTML=`<button class="big b-again" id="bAgain">Start again</button>`;
+  }
+  $('strip').innerHTML=r.items.map((it,i)=>{const s=status(r,i);return `<div class="dot ${s} ${i===cur?'cur':''}" aria-label="${esc(it[1])}${s==='d'?' done':s==='s'?' later':''}">${picHTML(it)}</div>`}).join('');
+  $('undo').disabled=!r.prog.log.length;
+}
+
+function say(){
+  if(!S.speak)return;
+  const r=R(),c=r.prog.queue[0];if(c===undefined)return;
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(r.items[c][1]);u.rate=.9;u.pitch=1.15;speechSynthesis.speak(u)}catch(e){}
+}
+
+function act(kind){
+  const r=R(),p=r.prog,c=p.queue[0];if(c===undefined)return;
+  let rq=false;
+  p.queue.shift();
+  if(kind==='s'&&S.requeue&&!p.log.some(l=>l.i===c&&l.r==='s')){p.queue.push(c);rq=true}
+  p.log.push({i:c,r:kind,q:rq});
+  save();
+  const card=$('card');
+  card.classList.add('anim');
+  card.style.transform=`translateX(${kind==='d'?120:-120}%) rotate(${kind==='d'?14:-14}deg)`;card.style.opacity='0';
+  setTimeout(()=>{
+    card.classList.remove('anim');card.style.transform='scale(.85)';card.style.opacity='0';
+    $('sYes').style.opacity=0;$('sNo').style.opacity=0;
+    render();
+    if(p.queue[0]===undefined){party();return}
+    requestAnimationFrame(()=>{card.classList.add('anim');card.style.transform='';card.style.opacity='1';say()});
+  },280);
+}
+
+function undo(){
+  const p=R().prog,l=p.log.pop();if(!l)return;
+  if(l.q){const k=p.queue.lastIndexOf(l.i);if(k>-1)p.queue.splice(k,1)}
+  p.queue.unshift(l.i);save();
+  const card=$('card');card.style.transform='';card.style.opacity='1';render();
+}
+
+function party(){
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const cols=['#e8553e','#2f9e5b','#1f2a52','#fff','#5aa9e6','#f7a8c4'];
+  for(let i=0;i<60;i++){const d=document.createElement('div');d.className='conf';
+    d.style.left=Math.random()*100+'vw';d.style.background=cols[i%cols.length];
+    d.style.animationDuration=(1.6+Math.random()*1.6)+'s';d.style.animationDelay=Math.random()*.5+'s';
+    document.body.appendChild(d);setTimeout(()=>d.remove(),4000)}
+  if(S.speak)try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance('All done! Well done!'))}catch(e){}
+}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.id==='bDone')act('d');
+  else if(t.id==='bSkip')act('s');
+  else if(t.id==='bAgain'){fresh(R());save();const c=$('card');c.style.transform='';c.style.opacity='1';render();say()}
+  else if(t.id==='undo')undo();
+  else if(t.classList.contains('tab')){S.cur=+t.dataset.i;save();const c=$('card');c.style.transform='';c.style.opacity='1';render()}
+});
+$('pic').addEventListener('click',()=>{const old=S.speak;S.speak=true;say();S.speak=old});
+
+/* swipe */
+{
+  const card=$('card');let x0=null,dx=0;
+  card.addEventListener('pointerdown',e=>{x0=e.clientX;dx=0;card.classList.remove('anim');card.setPointerCapture(e.pointerId)});
+  card.addEventListener('pointermove',e=>{if(x0===null)return;dx=e.clientX-x0;
+    card.style.transform=`translateX(${dx}px) rotate(${dx/18}deg)`;
+    $('sYes').style.opacity=Math.max(0,Math.min(1,dx/90));$('sNo').style.opacity=Math.max(0,Math.min(1,-dx/90))});
+  const end=()=>{if(x0===null)return;x0=null;
+    if(dx>90)act('d');else if(dx<-90)act('s');
+    else{card.classList.add('anim');card.style.transform='';$('sYes').style.opacity=0;$('sNo').style.opacity=0}};
+  card.addEventListener('pointerup',end);card.addEventListener('pointercancel',end);
+}
+
+/* grown-ups: press and hold */
+{
+  const g=$('grown');let t=null;
+  const start=e=>{e.preventDefault();g.classList.add('hold');t=setTimeout(()=>{g.classList.remove('hold');openSheet()},1200)};
+  const stop=()=>{clearTimeout(t);g.classList.remove('hold')};
+  g.addEventListener('pointerdown',start);g.addEventListener('pointerup',stop);g.addEventListener('pointerleave',stop);g.addEventListener('pointercancel',stop);
+  g.addEventListener('contextmenu',e=>e.preventDefault());
+  g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openSheet()}});
+}
+
+let E=0,dirty=false;
+function openSheet(){E=S.cur;dirty=false;$('sheet').classList.add('on');$('conf').classList.remove('on');drawEdit()}
+function drawEdit(){
+  const r=S.routines[E];
+  $('rsel').innerHTML=S.routines.map((x,i)=>`<option value="${i}" ${i===E?'selected':''}>${esc(x.name)}</option>`).join('');
+  $('rname').value=r.name;
+  $('requeue').checked=S.requeue;$('speak').checked=S.speak;
+  $('items').innerHTML=r.items.map((it,i)=>`<div class="item" data-i="${i}">
+    <div class="picbox" contenteditable="true" role="textbox" aria-label="Picture for activity ${i+1}: emoji or Genmoji">${picHTML(it)}</div>
+    <input value="${esc(it[1])}" data-f="1" aria-label="Name for activity ${i+1}">
+    <button class="sm" data-m="-1" aria-label="Move up" ${i?'':'disabled'}>↑</button>
+    <button class="sm" data-m="1" aria-label="Move down" ${i<r.items.length-1?'':'disabled'}>↓</button>
+    <button class="sm red" data-x aria-label="Remove">✕</button>
+    <button class="useimg" data-img>Use an image</button></div>`).join('')||'<p class="note">No activities yet. Add one below.</p>';
+}
+function touched(){dirty=true;fresh(S.routines[E]);save()}
+/* pictures: emoji, Genmoji (arrives as an inline image) or a chosen image, shrunk to 256px */
+function shrink(src){return new Promise((ok,no)=>{const im=new Image();
+  im.onload=()=>{try{const n=256,c=document.createElement('canvas');c.width=c.height=n;
+    const k=Math.min(n/im.naturalWidth,n/im.naturalHeight),w=im.naturalWidth*k,h=im.naturalHeight*k;
+    c.getContext('2d').drawImage(im,(n-w)/2,(n-h)/2,w,h);ok(c.toDataURL('image/png'))}catch(err){no(err)}};
+  im.onerror=no;im.src=src})}
+function setPic(i,data,alt){const it=S.routines[E].items[i];
+  if(data){it[2]=data;if(alt)it[0]=alt}else delete it[2];
+  dirty=true;fresh(S.routines[E]);
+  if(!save()){delete it[2];save();$('full').style.display=''}else $('full').style.display='none';
+  const box=$('items').querySelector(`.item[data-i="${i}"] .picbox`);if(box)box.innerHTML=picHTML(it)}
+function firstChar(t){t=t.trim();if(!t)return'';
+  try{const s=new Intl.Segmenter(undefined,{granularity:'grapheme'});for(const g of s.segment(t))return g.segment}catch(e){}
+  return[...t][0]}
+function fromBox(box){const i=+box.closest('.item').dataset.i,img=box.querySelector('img');
+  if(img){const src=img.currentSrc||img.src,alt=img.alt||'';
+    if(!src)return;
+    shrink(src).then(d=>setPic(i,d,""),()=>{if(src.startsWith("data:image/")&&src.length<400000)setPic(i,src,"")});
+    return}
+  const ch=firstChar(box.textContent);
+  if(ch){S.routines[E].items[i][0]=ch;setPic(i,null)}}
+$('items').addEventListener('focusin',e=>{const b=e.target.closest('.picbox');if(!b)return;
+  setTimeout(()=>{const r=document.createRange();r.selectNodeContents(b);const s=getSelection();s.removeAllRanges();s.addRange(r)},0)});
+$('items').addEventListener('paste',e=>{const b=e.target.closest('.picbox');if(!b)return;
+  const f=[...(e.clipboardData?.files||[])].find(x=>x.type.startsWith('image/'));
+  if(f){e.preventDefault();readFile(f,+b.closest('.item').dataset.i)}});
+$('items').addEventListener('focusout',e=>{const b=e.target.closest('.picbox');if(!b)return;
+  const it=S.routines[E].items[+b.closest('.item').dataset.i];if(it)b.innerHTML=picHTML(it)});
+function readFile(f,i){const fr=new FileReader();fr.onload=()=>shrink(fr.result).then(d=>setPic(i,d,''),()=>{});fr.readAsDataURL(f)}
+let pickFor=-1;
+$('file').onchange=e=>{const f=e.target.files[0];if(f&&pickFor>-1)readFile(f,pickFor);e.target.value=''};
+$('items').addEventListener('input',e=>{const row=e.target.closest('.item');if(!row)return;
+  const box=e.target.closest('.picbox');if(box){fromBox(box);return}
+  S.routines[E].items[+row.dataset.i][+e.target.dataset.f]=e.target.value;touched()});
+$('items').addEventListener('click',e=>{const b=e.target.closest('button'),row=e.target.closest('.item');if(!b||!row)return;
+  const it=S.routines[E].items,i=+row.dataset.i;
+  if(b.dataset.img!==undefined){pickFor=i;$('file').click();return}
+  if(b.dataset.x!==undefined)it.splice(i,1);
+  else{const j=i+ +b.dataset.m;[it[i],it[j]]=[it[j],it[i]]}
+  touched();drawEdit()});
+$('iadd').onclick=()=>{S.routines[E].items.push(['⭐','New activity']);touched();drawEdit();
+  const ins=$('items').querySelectorAll('.item input[data-f="1"]');const l=ins[ins.length-1];if(l){l.focus();l.select()}};
+$('reset').onclick=()=>{fresh(S.routines[E]);save();$('reset').textContent='Restarted ✓';setTimeout(()=>$('reset').textContent='Restart this routine',1500)};
+$('rsel').onchange=e=>{E=+e.target.value;$('conf').classList.remove('on');drawEdit()};
+$('rname').oninput=e=>{S.routines[E].name=e.target.value||'Routine';save();
+  $('rsel').options[E].textContent=S.routines[E].name};
+$('radd').onclick=()=>{S.routines.push({name:'New routine',items:[['⭐','First thing']]});E=S.routines.length-1;fresh(S.routines[E]);save();drawEdit();$('rname').focus();$('rname').select()};
+$('rdel').onclick=()=>{if(S.routines.length<2){$('confTxt').textContent='Keep at least one routine.';$('confYes').style.display='none'}
+  else{$('confTxt').textContent=`Delete “${S.routines[E].name}”?`;$('confYes').style.display=''}
+  $('conf').classList.add('on')};
+$('confNo').onclick=()=>$('conf').classList.remove('on');
+$('confYes').onclick=()=>{S.routines.splice(E,1);if(S.cur>=S.routines.length)S.cur=S.routines.length-1;E=Math.min(E,S.routines.length-1);save();$('conf').classList.remove('on');drawEdit()};
+$('presets').innerHTML=DEF.routines.map((d,i)=>`<button class="sm" data-p="${i}">↺ ${esc(d.name)}</button>`).join('');
+$('presets').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  const d=DEF.routines[+b.dataset.p],items=d.items.map(x=>[...x]);
+  let k=S.routines.findIndex(r=>r.name.trim().toLowerCase()===d.name.toLowerCase());
+  if(k<0){S.routines.push({name:d.name,items});k=S.routines.length-1}else S.routines[k].items=items;
+  fresh(S.routines[k]);E=k;dirty=true;save();drawEdit();
+  b.textContent=`✓ ${d.name} loaded`;setTimeout(()=>b.textContent=`↺ ${d.name}`,1500)};
+function backup(){return JSON.stringify({littleSteps:1,requeue:S.requeue,speak:S.speak,routines:S.routines.map(r=>({name:r.name,items:r.items}))})}
+$('bkCopy').onclick=async()=>{const t=backup(),m=$('bkMsg');$('bkBox').style.display='flex';
+  try{await navigator.clipboard.writeText(t);m.textContent='Copied. Paste it into the other app.';$('bkTxt').value=''}
+  catch(e){$('bkTxt').value=t;$('bkTxt').select();m.textContent='Select all of the text above and copy it.'}};
+$('bkShow').onclick=()=>{$('bkBox').style.display='flex';$('bkTxt').value='';$('bkMsg').textContent='';$('bkTxt').focus()};
+$('bkGo').onclick=()=>{const m=$('bkMsg');let d;
+  try{d=JSON.parse($('bkTxt').value.trim())}catch(e){m.textContent="That doesn't look like a backup.";return}
+  if(!d||d.littleSteps!==1||!Array.isArray(d.routines)||!d.routines.length){m.textContent="That doesn't look like a backup.";return}
+  const old=S;
+  S={cur:0,requeue:d.requeue!==false,speak:d.speak!==false,routines:d.routines.map(r=>({name:String(r.name||'Routine'),
+    items:(Array.isArray(r.items)?r.items:[]).map(x=>{const it=[String(x[0]||'⭐'),String(x[1]||'')];if(isImg(x[2]))it[2]=x[2];return it})}))};
+  S.routines.forEach(fresh);
+  if(!save()){S=old;save();m.textContent='Not enough storage for that backup.';return}
+  E=0;dirty=true;drawEdit();m.textContent=`Restored ${S.routines.length} routines ✓`};
+$('requeue').onchange=e=>{S.requeue=e.target.checked;save()};
+$('speak').onchange=e=>{S.speak=e.target.checked;save()};
+$('close').onclick=()=>{$('sheet').classList.remove('on');if(dirty)S.cur=E;save();
+  const c=$('card');c.style.transform='';c.style.opacity='1';render()};
+
+/* keep screen awake where allowed */
+async function wake(){try{if('wakeLock' in navigator)await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
+wake();
+render();
+}
+</script>
+</body>
+</html>
